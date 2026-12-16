@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>nexus-patch | Parallel Remediation Console</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #121821;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.02em; }
+    .subtitle { color: var(--muted); font-size: 13px; }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    select, button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+    button {
+      background: var(--accent);
+      color: #06121e;
+      border-color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 24px; font-weight: 700; margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .pass { color: var(--green); }
+    .fail { color: var(--red); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+    @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+    h2 { margin: 0 0 12px 0; font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .bar-row { margin-bottom: 12px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; font-family: ui-monospace, monospace; }
+    .bar-track { height: 14px; background: #090d12; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill-seq { height: 100%; background: var(--amber); }
+    .bar-fill-par { height: 100%; background: var(--green); }
+    .lane-row { display: grid; grid-template-columns: 170px 1fr 64px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; font-family: ui-monospace, monospace; }
+    .lane-track { position: relative; height: 14px; background: #090d12; border: 1px solid var(--border); border-radius: 3px; }
+    .lane-block { position: absolute; top: 1px; bottom: 1px; background: var(--accent); border-radius: 2px; min-width: 4px; }
+    .lane-block.seq { background: var(--amber); }
+    pre {
+      margin: 0;
+      background: #090d12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      line-height: 1.45;
+    }
+    .diff-add { color: var(--green); }
+    .diff-del { color: var(--red); }
+    .diff-hdr { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>nexus-patch</h1>
+        <div class="subtitle">Sequential vs Parallel Fireworks Nexus Remediation Console</div>
+      </div>
+      <div class="controls">
+        <select id="scenarioSelect"></select>
+        <button id="runBtn" onclick="runCompare()">Run Compare</button>
+      </div>
+    </header>
+
+    <div class="kpis">
+      <div class="card">
+        <div class="kpi-label">Speedup Factor</div>
+        <div class="kpi-value" id="kpiSpeedup">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Sequential Wall</div>
+        <div class="kpi-value" id="kpiSeq">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Parallel Nexus Wall</div>
+        <div class="kpi-value" id="kpiPar">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Parallel Throughput</div>
+        <div class="kpi-value" id="kpiTps">-</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Sandbox Verification</div>
+        <div class="kpi-value" id="kpiVerify">-</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Wall-Clock Comparison</h2>
+        <div class="bar-row">
+          <div class="bar-head"><span>sequential (5 steps)</span><span id="seqLabel">0 ms</span></div>
+          <div class="bar-track"><div id="seqBar" class="bar-fill-seq" style="width: 0%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>parallel_nexus (fan-out + merge + verify)</span><span id="parLabel">0 ms</span></div>
+          <div class="bar-track"><div id="parBar" class="bar-fill-par" style="width: 0%"></div></div>
+        </div>
+        <div style="margin-top:16px;">
+          <h2>Root Cause</h2>
+          <div id="rootCause" style="font-size:13px; color:var(--text);">Select a scenario and click Run Compare.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Parallel Nexus Agent Lanes</h2>
+        <div id="parLanes"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Generated Unified Diff</h2>
+      <pre id="diffView">Waiting for run...</pre>
+    </div>
+  </div>
+
+  <script>
+    async function loadScenarios() {
+      const res = await fetch('/v1/scenarios');
+      const list = await res.json();
+      const sel = document.getElementById('scenarioSelect');
+      sel.innerHTML = '';
+      for (const item of list) {
+        const opt = document.createElement('option');
+        opt.value = item.scenario_id;
+        opt.textContent = `[${item.severity}] ${item.scenario_id} - ${item.title}`;
+        sel.appendChild(opt);
+      }
+      if (list.length > 0) {
+        await runCompare();
+      }
+    }
+
+    function renderDiff(diffText) {
+      const pre = document.getElementById('diffView');
+      pre.innerHTML = '';
+      const lines = (diffText || '').split('\n');
+      for (const line of lines) {
+        const span = document.createElement('div');
+        if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) {
+          span.className = 'diff-hdr';
+        } else if (line.startsWith('+')) {
+          span.className = 'diff-add';
+        } else if (line.startsWith('-')) {
+          span.className = 'diff-del';
+        }
+        span.textContent = line;
+        pre.appendChild(span);
+      }
+    }
+
+    function renderLanes(containerId, runs, totalWallMs) {
+      const el = document.getElementById(containerId);
+      el.innerHTML = '';
+      const denom = Math.max(totalWallMs, 1);
+      for (const r of runs) {
+        const leftPct = Math.min(100, (r.start_offset_ms / denom) * 100);
+        const widthPct = Math.max(2, Math.min(100 - leftPct, (r.duration_ms / denom) * 100));
+        const row = document.createElement('div');
+        row.className = 'lane-row';
+        row.innerHTML = `
+          <span>${r.agent_name}</span>
+          <div class="lane-track"><div class="lane-block" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div></div>
+          <span>${r.duration_ms.toFixed(1)}ms</span>
+        `;
+        el.appendChild(row);
+      }
+    }
+
+    async function runCompare() {
+      const btn = document.getElementById('runBtn');
+      const scenarioId = document.getElementById('scenarioSelect').value;
+      if (!scenarioId) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/v1/remediate/compare', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scenario_id: scenarioId, simulated_step_ms: 25.0 })
+        });
+        const data = await res.json();
+        const seqMs = data.sequential.wall_ms;
+        const parMs = data.parallel_nexus.wall_ms;
+        const maxMs = Math.max(seqMs, parMs, 1);
+
+        document.getElementById('kpiSpeedup').textContent = `${data.speedup_factor.toFixed(2)}x`;
+        document.getElementById('kpiSeq').textContent = `${seqMs.toFixed(1)} ms`;
+        document.getElementById('kpiPar').textContent = `${parMs.toFixed(1)} ms`;
+        document.getElementById('kpiTps').textContent = `${data.parallel_nexus.tokens_per_sec.toFixed(0)} tok/s`;
+
+        const verifyEl = document.getElementById('kpiVerify');
+        verifyEl.textContent = data.both_verified ? 'PASS' : 'FAIL';
+        verifyEl.className = 'kpi-value ' + (data.both_verified ? 'pass' : 'fail');
+
+        document.getElementById('seqLabel').textContent = `${seqMs.toFixed(1)} ms`;
+        document.getElementById('parLabel').textContent = `${parMs.toFixed(1)} ms`;
+        document.getElementById('seqBar').style.width = `${(seqMs / maxMs) * 100}%`;
+        document.getElementById('parBar').style.width = `${(parMs / maxMs) * 100}%`;
+        document.getElementById('rootCause').textContent = data.parallel_nexus.patch.root_cause;
+
+        renderLanes('parLanes', data.parallel_nexus.agent_runs, parMs);
+        renderDiff(data.parallel_nexus.patch.unified_diff);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadScenarios();
+  </script>
+</body>
+</html>
